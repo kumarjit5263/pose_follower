@@ -35,6 +35,13 @@ TUCK_POINTS = (6, 7, 9, 10, 11, 13, 14, 15, 18, 19)
 EXTENDED_MAX_BEND = 45.0   # deg: finger counts as straight below this
 CURLED_MIN_BEND = 80.0     # deg: finger counts as curled above this
 THUMB_TUCKED_MAX = 0.35    # thumb tip to nearest finger joint, in hand sizes
+# Thumbs up, measured on the real thumbs-ups in the recorded sessions (detection_check,
+# gesture_check, voice_check: thumb tip 0.8-1.0 hand sizes from the curled fingers,
+# bent ~15-20 deg, pointing within 50 deg of straight up - mostly within 10); a fist
+# with the thumb merely loose is ~0.4-0.55 hand sizes out.
+THUMB_OUT_MIN = 0.7        # thumb tip at least this far from the fingers, in hand sizes
+THUMB_STRAIGHT_MAX = 45.0  # deg: the thumb's own bend (knuckle -> tip) must be below this
+THUMB_UP_MAX_ANGLE = 60.0  # deg: the thumb must point within this of straight up
 
 # A pending gesture must be confirmed within this window (s), NONE frames allowed in between.
 CANDIDATE_WINDOW = 0.5
@@ -48,20 +55,22 @@ class Gesture(Enum):
     FIST = 1       # all four fingers curled, thumb tucked in
     PALM = 2       # all four fingers straight, thumb out
     SCISSORS = 3   # index + middle straight, ring + pinky curled, thumb tucked in
+    THUMBS_UP = 4  # all four fingers curled, thumb straight out and pointing up
 
 
 GESTURE_NAMES = {Gesture.NONE: "none", Gesture.FIST: "fist", Gesture.PALM: "open palm",
-                 Gesture.SCISSORS: "scissors"}
+                 Gesture.SCISSORS: "scissors", Gesture.THUMBS_UP: "thumbs up"}
 
 
-def gesture_pair(settings: Settings, attr: str) -> Tuple[Gesture, Gesture]:
-    """Resolve a ``Settings`` field (e.g. ``"stop_gesture"``) to a pair of Gesture."""
-    a, b = getattr(settings, attr)
-    return Gesture[a], Gesture[b]
+def gesture_pair(settings: Settings, attr: str) -> Optional[Tuple[Gesture, ...]]:
+    """Resolve a ``Settings`` field (e.g. ``"stop_gesture"``) to its Gestures - two
+    for the two-handed gestures, one for the thumbs up. None if it's switched off."""
+    names = getattr(settings, attr)
+    return None if names is None else tuple(Gesture[n] for n in names)
 
 
-def pair_name(pair: Tuple[Gesture, Gesture]) -> str:
-    """e.g. 'open palm + fist'."""
+def pair_name(pair: Tuple[Gesture, ...]) -> str:
+    """e.g. 'open palm + fist', or 'thumbs up'."""
     return " + ".join(GESTURE_NAMES[g] for g in pair)
 
 
@@ -109,18 +118,40 @@ def thumb_tuck(lm, aspect=1.0) -> float:
     return min(_dist3(p[THUMB_TIP], p[i]) for i in TUCK_POINTS) / size
 
 
-def classify_hand(lm, aspect=1.0) -> Gesture:
-    """Classify one hand (21 landmarks) as PALM / FIST / SCISSORS / NONE.
+def thumb_bend(lm, aspect=1.0) -> float:
+    """How bent the thumb is, in degrees (0 = straight): the angle between its
+    knuckle -> middle joint and middle joint -> tip segments (3-D)."""
+    p = [_p3(q, aspect) for q in lm]
+    return _angle([b - a for a, b in zip(p[2], p[3])], [b - a for a, b in zip(p[3], p[4])])
 
-    Rotation- and scale-invariant (angles and ratios only)."""
+
+def thumb_up_angle(lm, aspect=1.0) -> float:
+    """Angle between the thumb (knuckle -> tip, in the image) and straight up, in
+    degrees: 0 = pointing up, 90 = sideways, 180 = down."""
+    dx = (lm[THUMB_TIP].x - lm[2].x) * aspect
+    dy = lm[THUMB_TIP].y - lm[2].y          # image y grows downwards
+    if dx == 0 and dy == 0:
+        return 180.0
+    return math.degrees(math.acos(max(-1.0, min(1.0, -dy / math.hypot(dx, dy)))))
+
+
+def classify_hand(lm, aspect=1.0) -> Gesture:
+    """Classify one hand (21 landmarks) as PALM / FIST / SCISSORS / THUMBS_UP / NONE.
+
+    Rotation- and scale-invariant (angles and ratios only) - except THUMBS_UP,
+    whose thumb must point up in the image (sideways or down is NONE)."""
     bends = finger_bends(lm, aspect)
     straight = [b < EXTENDED_MAX_BEND for b in bends]
     curled = [b > CURLED_MIN_BEND for b in bends]
-    tucked = thumb_tuck(lm, aspect) < THUMB_TUCKED_MAX
+    tuck = thumb_tuck(lm, aspect)
+    tucked = tuck < THUMB_TUCKED_MAX
     if all(straight) and not tucked:
         return Gesture.PALM
     if all(curled) and tucked:
         return Gesture.FIST
+    if all(curled) and tuck >= THUMB_OUT_MIN and thumb_bend(lm, aspect) <= THUMB_STRAIGHT_MAX \
+            and thumb_up_angle(lm, aspect) <= THUMB_UP_MAX_ANGLE:
+        return Gesture.THUMBS_UP
     if straight[0] and straight[1] and curled[2] and curled[3] and tucked:
         return Gesture.SCISSORS
     return Gesture.NONE
@@ -243,9 +274,10 @@ class GesturePhase(Enum):
 
 class GestureToggle:
     """Fires once when a given pair of gestures (e.g. an open palm and a fist, one
-    per hand) is held together for ``hold_seconds``.
+    per hand) - or a single one-hand gesture (the thumbs up) - is held for
+    ``hold_seconds``.
 
-    - Both gestures must be visible at the same time (one per hand).
+    - All the gestures must be visible at the same time (one per hand).
     - The hold is only shown/reported (phase HOLDING) once the pair has been seen
       for ``hold_confirm`` s; the 3 s still count from when it first appeared.
     - Short drop-outs (<= ``dropout_grace``) don't restart the hold.
@@ -268,6 +300,16 @@ class GestureToggle:
     def reset(self):
         self.phase, self.hold_started, self.last_combo = GesturePhase.ARMED, None, None
 
+    def consume(self):
+        """Treat a hold in progress as done, without firing: its hands must be
+        lowered (``release_seconds``) before the gesture counts again.
+
+        Used when a voice command has just done what the held gesture was going
+        to do - otherwise the gesture would complete a moment later and undo it.
+        No-op when no hold is in progress."""
+        if self.hold_started is not None:
+            self.phase, self.hold_started = GesturePhase.WAIT_RELEASE, None
+
     def hold_elapsed(self, now):
         """Seconds the current hold has lasted (0 unless HOLDING)."""
         return now - self.hold_started if self.phase is GesturePhase.HOLDING else 0.0
@@ -275,7 +317,7 @@ class GestureToggle:
     def update(self, gestures, now):
         """gestures: list of Gesture seen this frame; now: seconds. Returns True on toggle."""
         s = self.settings
-        combo = self.pair[0] in gestures and self.pair[1] in gestures
+        combo = all(g in gestures for g in self.pair)
         gone_for = math.inf if self.last_combo is None else now - self.last_combo
         if combo:
             gone_for, self.last_combo = 0.0, now

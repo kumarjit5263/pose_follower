@@ -7,8 +7,9 @@ from typing import Dict, List, Optional
 from .config import DEFAULT_SETTINGS, Settings
 from .gestures import GesturePhase, gesture_pair, pair_name
 from .tracking import FrameResult, Status
+from .voice import VoiceCommand, quoted
 
-ACTIONS = ("stop", "resume", "toggle_drawing")
+ACTIONS = ("stop", "resume", "toggle_drawing", "mute")
 VERB = {"stop": "stop following", "resume": "resume following"}
 
 
@@ -23,6 +24,9 @@ class ActionKind(Enum):
     RESUMED = "FOLLOWING_RESUMED"
     DRAWING_SHOWN = "POSE_DIAGRAM_SHOWN"
     DRAWING_HIDDEN = "POSE_DIAGRAM_HIDDEN"
+    VOICE_COMMAND = "VOICE_COMMAND"
+    MIC_MUTED = "MICROPHONE_MUTED"
+    MIC_UNMUTED = "MICROPHONE_UNMUTED"
     END = "END"
 
 
@@ -44,6 +48,11 @@ class ActionLog:
     is only listenable in some states - see ``FrameResult.options``); a gesture
     that stops being listenable is reset without logging anything, so switching
     states never fabricates a "hands lowered" event.
+
+    Every voice command heard is logged as VOICE_COMMAND (saying if it changed
+    nothing); one that did something is followed by the same action a gesture
+    would have caused (FOLLOWING_STOPPED, POSE_DIAGRAM_HIDDEN, ...), whose
+    message names the command instead of the gesture.
     """
 
     def __init__(self, settings: Settings = DEFAULT_SETTINGS):
@@ -59,6 +68,8 @@ class ActionLog:
         self.frames = 0
         self.following_frames = 0                 # status FOLLOWING (person in view)
         self.stopped_frames = 0
+        self.voice_heard = 0                      # voice commands heard...
+        self.voice_applied = 0                    # ...and of those, acted on
         self.finished = False
 
     # ---- public ----------------------------------------------------------------
@@ -108,6 +119,8 @@ class ActionLog:
             "followed_fraction": round(self.following_frames / self.frames, 3) if self.frames else 0.0,
             "stopped_fraction": round(self.stopped_frames / self.frames, 3) if self.frames else 0.0,
             **self._counts(),
+            "voice_commands": self.voice_heard,
+            "voice_commands_applied": self.voice_applied,
         }
 
     def _counts(self):
@@ -115,39 +128,77 @@ class ActionLog:
                 "resumes": sum(a.kind is ActionKind.RESUMED for a in self._actions),
                 "drawing_toggles": sum(a.kind in (ActionKind.DRAWING_SHOWN,
                                                   ActionKind.DRAWING_HIDDEN)
-                                       for a in self._actions)}
+                                       for a in self._actions),
+                "mic_mutes": sum(a.kind is ActionKind.MIC_MUTED for a in self._actions),
+                "mic_unmutes": sum(a.kind is ActionKind.MIC_UNMUTED for a in self._actions)}
 
     # ---- internals ---------------------------------------------------------------
     def _add(self, t, kind, message):
         self._actions.append(Action(t, kind, message))
 
+    def _emit_voice(self, r: FrameResult, now):
+        for o in r.voice:
+            self.voice_heard += 1
+            said = quoted(o.command)
+            if not o.applied:
+                self._add(now, ActionKind.VOICE_COMMAND,
+                          f"Heard {said} - {o.detail}, nothing changed")
+                continue
+            self.voice_applied += 1
+            self._add(now, ActionKind.VOICE_COMMAND, f"Heard {said}")
+            c = o.command
+            if c is VoiceCommand.STOP_FOLLOWING:
+                self._add(now, ActionKind.STOPPED, f"FOLLOWING STOPPED - voice command {said}")
+            elif c is VoiceCommand.START_FOLLOWING:
+                self._add(now, ActionKind.RESUMED, f"FOLLOWING RESUMED - voice command {said}; "
+                                                   "following whoever is in view")
+            elif c is VoiceCommand.SHOW_SKELETON:
+                self._add(now, ActionKind.DRAWING_SHOWN,
+                          f"POSE DIAGRAM SHOWN - voice command {said} (tracking keeps running)")
+            else:
+                self._add(now, ActionKind.DRAWING_HIDDEN,
+                          f"POSE DIAGRAM HIDDEN - voice command {said} (tracking keeps running)")
+
     def _emit_fired(self, r: FrameResult, now):
+        """Voice commands first (they were applied first), then fired gestures.
+        The toggled_* flags include voice changes, hence the ``voiced`` checks."""
+        self._emit_voice(r, now)
         s = self.settings
-        if r.toggled_stop:
+        if r.toggled_stop and not r.voiced("stop"):
             pair = pair_name(gesture_pair(s, "stop_gesture"))
             self._add(now, ActionKind.STOPPED,
                       f"FOLLOWING STOPPED - {pair} held for {s.hold_seconds:g} s")
-        if r.toggled_resume:
+        if r.toggled_resume and not r.voiced("resume"):
             pair = pair_name(gesture_pair(s, "resume_gesture"))
             self._add(now, ActionKind.RESUMED,
                       f"FOLLOWING RESUMED - {pair} held for {s.hold_seconds:g} s; "
                       "locking onto the person who made the gesture")
-        if r.toggled_draw:
+        if r.toggled_draw and not r.voiced("toggle_drawing"):
             pair = pair_name(gesture_pair(s, "draw_toggle_gesture"))
             shown = r.show_skeleton
             self._add(now, ActionKind.DRAWING_SHOWN if shown else ActionKind.DRAWING_HIDDEN,
                       f"POSE DIAGRAM {'SHOWN' if shown else 'HIDDEN'} - {pair} held for "
                       f"{s.hold_seconds:g} s (tracking keeps running)")
+        if r.toggled_mute:
+            pair = pair_name(gesture_pair(s, "mute_gesture"))
+            if r.mic_muted:
+                self._add(now, ActionKind.MIC_MUTED,
+                          f"MICROPHONE MUTED - {pair} held for {s.hold_seconds:g} s; nothing "
+                          "is heard or recorded until it is unmuted")
+            else:
+                self._add(now, ActionKind.MIC_UNMUTED,
+                          f"MICROPHONE UNMUTED - {pair} held for {s.hold_seconds:g} s; "
+                          "listening again")
 
     def _observe_gestures(self, r: FrameResult, now):
         options = {o.action: o for o in r.options}
         for action in ACTIONS:
             if action in options:
-                self._observe_one_gesture(action, options[action], r.show_skeleton, now)
+                self._observe_one_gesture(action, options[action], r, now)
             else:                # not currently listenable: reset silently, no event
                 self._phase[action], self._hold_elapsed[action] = GesturePhase.ARMED, 0.0
 
-    def _observe_one_gesture(self, action, opt, show_skeleton, now):
+    def _observe_one_gesture(self, action, opt, r: FrameResult, now):
         """STARTED / TOO_SHORT / HANDS_LOWERED only - firing itself is handled by
         ``_emit_fired`` (by the time we get here, a fired stop/resume's option may
         already be gone, because ``following`` has flipped)."""
@@ -155,7 +206,9 @@ class ActionLog:
         pair = pair_name(opt.pair)
         if prev is GesturePhase.ARMED and opt.phase is GesturePhase.HOLDING:
             if action == "toggle_drawing":
-                goal = "hide the pose diagram" if show_skeleton else "show the pose diagram"
+                goal = "hide the pose diagram" if r.show_skeleton else "show the pose diagram"
+            elif action == "mute":
+                goal = "unmute the microphone" if r.mic_muted else "mute the microphone"
             else:
                 goal = VERB[action]
             self._add(now, ActionKind.GESTURE_STARTED,
@@ -213,6 +266,14 @@ def format_report(log: ActionLog, source: Dict[str, object]) -> str:
     lines.append(f"{'rules':<12}stop = {stop_name}; resume = {resume_name}; "
                  f"toggle pose diagram = {draw_name}; each held {s.hold_seconds:g} s; "
                  f"hands down for {s.release_seconds:g} s re-arms a gesture")
+    mute = gesture_pair(s, "mute_gesture")
+    if mute:
+        lines[-1] += f"; {pair_name(mute)} (one hand, {s.hold_seconds:g} s) = mute / unmute " \
+                     "the microphone"
+    lines.append(f"{'voice rules':<12}{quoted(VoiceCommand.STOP_FOLLOWING)} = stop; "
+                 f"{quoted(VoiceCommand.START_FOLLOWING)} = resume (on whoever is in view); "
+                 f"{quoted(VoiceCommand.SHOW_SKELETON)} / {quoted(VoiceCommand.HIDE_SKELETON)} "
+                 "= show / hide pose diagram")
     lines += ["", f"{'TIME':<10} {'ACTION':<19} DETAILS", "-" * 60]
     for a in log.actions:
         lines.append(f"{_fmt_t(a.t - start):<10} {a.kind.value:<19} {a.message}")
@@ -223,5 +284,8 @@ def format_report(log: ActionLog, source: Dict[str, object]) -> str:
               f"stopped             {100 * sm['stopped_fraction']:.0f}% of frames",
               f"stops / resumes     {sm['stops']} / {sm['resumes']}",
               f"drawing toggles     {sm['drawing_toggles']}",
+              f"microphone          muted {sm['mic_mutes']}x, unmuted {sm['mic_unmutes']}x",
+              f"voice commands      {sm['voice_commands']} heard, "
+              f"{sm['voice_commands_applied']} acted on",
               ""]
     return "\n".join(lines)

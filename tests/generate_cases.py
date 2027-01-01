@@ -15,7 +15,8 @@ plus SUMMARY.md comparing expected vs detected for all cases.
 
 Also included: the two-person lock-on case (real MediaPipe pose, scripted hands)
 and every recording in tests/scenarios/ that has a <name>.expected.json (with
-its live action log, if any, next to the replayed one).
+its live action log, if any, next to the replayed one, and its recorded voice
+metadata <name>.audio.jsonl, if any).
 
 Test-only code: needs cv2 + mediapipe, and scikit-image for the astronaut photo.
 """
@@ -29,8 +30,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from follower.logic import OUTPUTS_DIR, SCENARIO_DIR, ActionKind as K, find_scenarios, \
-    scenario_stem
+from follower.logic import OUTPUTS_DIR, SCENARIO_DIR, ActionKind as K, audio_path_for, \
+    find_scenarios, scenario_stem
 from tests.cases import CASES, write_landmarks
 
 ASTRONAUT = dict(
@@ -260,7 +261,7 @@ def main(argv=None) -> int:
 
     # recordings in tests/scenarios/ that come with expectations
     from follower.logic import Settings
-    overridable = ("stop_gesture", "resume_gesture", "draw_toggle_gesture")
+    overridable = ("stop_gesture", "resume_gesture", "draw_toggle_gesture", "mute_gesture")
     for path in find_scenarios(SCENARIO_DIR):
         stem = scenario_stem(path)
         exp_file = path.with_name(f"{stem}.expected.json")
@@ -273,8 +274,12 @@ def main(argv=None) -> int:
         live_log = path.with_name(f"{stem}.live_actions.txt")
         if live_log.exists():                      # for side-by-side comparison
             shutil.copy(live_log, folder / live_log.name)
+        audio = audio_path_for(path)
+        if audio.exists():                         # the recorded voice (replayed with it)
+            shutil.copy(audio, folder / audio.name)
         print(f"- scenarios/{path.name}")
-        overrides = {k: tuple(expected[k]) for k in overridable if k in expected}
+        overrides = {k: None if expected[k] is None else tuple(expected[k])
+                     for k in overridable if k in expected}
         name = f"{stem}.replay" if path.name.endswith(".landmarks.jsonl") else stem
         s = _run(path, folder, name, settings=Settings(**overrides) if overrides else None)
         exp_actions = [K(a) for a in expected.get("actions", [])] or s.log.kinds()

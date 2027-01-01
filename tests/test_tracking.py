@@ -77,10 +77,10 @@ def test_starts_following_and_reports_searching_until_someone_appears():
 def test_options_depend_on_following_state():
     f = PoseFollower()
     while_following = f.update(make_pose(), [], 0.0)
-    assert {o.action for o in while_following.options} == {"stop", "toggle_drawing"}
+    assert {o.action for o in while_following.options} == {"stop", "toggle_drawing", "mute"}
     f.following = False
     while_stopped = f.update(None, [], DT)
-    assert {o.action for o in while_stopped.options} == {"resume"}
+    assert {o.action for o in while_stopped.options} == {"resume", "mute"}
 
 
 def test_full_cycle_stop_then_another_person_resumes():
@@ -104,7 +104,7 @@ def test_full_cycle_stop_then_another_person_resumes():
     # showing the STOP gesture again while stopped does nothing (only resume is listened for)
     results, t = run(f, a, hands_at_wrists(a_up, F, P), 3.5, t)
     assert all(not r.toggled for r in results) and all(r.status is Status.STOPPED for r in results)
-    assert [o.action for o in results[-1].options] == ["resume"]
+    assert [o.action for o in results[-1].options] == ["resume", "mute"]
 
     # a different person elsewhere in the frame holds open palm + scissors -> resumes
     b_up = make_pose(x=0.8, arms_up=True)

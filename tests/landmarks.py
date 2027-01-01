@@ -31,6 +31,8 @@ def _hand_shape(gesture, thumb=None):
         fingers, th = [_CURLED] * 4, _THUMB_IN
     elif gesture is Gesture.SCISSORS:
         fingers, th = [_EXTENDED, _EXTENDED, _CURLED, _CURLED], _THUMB_ACROSS
+    elif gesture is Gesture.THUMBS_UP:
+        fingers, th = [_CURLED] * 4, _THUMB_OUT
     else:  # pointing: index out, the rest curled -> classifies as NONE
         fingers, th = [_EXTENDED, _CURLED, _CURLED, _CURLED], _THUMB_IN
     if thumb is not None:
@@ -41,9 +43,17 @@ def _hand_shape(gesture, thumb=None):
     return pts
 
 
+# The extended thumb points mostly sideways (towards the index side) in hand-local
+# coordinates; a thumbs up turns the hand by this much so that it points straight up.
+THUMBS_UP_TURN = 68.0
+
+
 def make_hand(gesture, x=0.5, y=0.6, size=0.15, angle_deg=0.0, aspect=1.0, thumb=None):
     """21 hand landmarks showing ``gesture`` with the wrist at (x, y).
-    ``thumb="in"/"out"`` overrides the gesture's usual thumb position."""
+    ``thumb="in"/"out"`` overrides the gesture's usual thumb position. For a thumbs
+    up, ``angle_deg`` is how far the thumb leans from straight up (clockwise)."""
+    if gesture is Gesture.THUMBS_UP:
+        angle_deg += THUMBS_UP_TURN
     a = math.radians(angle_deg)
     ca, sa = math.cos(a), math.sin(a)
     return [LM(x + size * (px * ca - py * sa) / aspect, y + size * (px * sa + py * ca))

@@ -1,0 +1,31 @@
+{
+  "description": "Live webcam + microphone session (~59 s) of the voice commands: \"stop following\" stops (~5.8 s); said again while stopped it changes nothing (~9.6 s); \"start following\" resumes (~13.5 s); \"hide skeleton\" (~18.3 s) and \"show skeleton\" (~22.3 s); a thumbs up mutes the microphone (~33.0 s) and another unmutes it (~45.9 s) - nothing was heard or recorded in between; \"hide skeleton\" again (~55.0 s). Three other utterances were rejected: one not like any command (~3.7 s) and two near-misses just below the threshold (closest \"start following\" -3.73 at ~27.2 s, \"hide skeleton\" -3.55 at ~50.3 s).",
+  "toggles": [
+    false,
+    true
+  ],
+  "actions": [
+    "START",
+    "PERSON_FOUND",
+    "VOICE_COMMAND",
+    "FOLLOWING_STOPPED",
+    "VOICE_COMMAND",
+    "VOICE_COMMAND",
+    "FOLLOWING_RESUMED",
+    "PERSON_FOUND",
+    "VOICE_COMMAND",
+    "POSE_DIAGRAM_HIDDEN",
+    "VOICE_COMMAND",
+    "POSE_DIAGRAM_SHOWN",
+    "GESTURE_STARTED",
+    "MICROPHONE_MUTED",
+    "HANDS_LOWERED",
+    "GESTURE_STARTED",
+    "MICROPHONE_UNMUTED",
+    "HANDS_LOWERED",
+    "VOICE_COMMAND",
+    "POSE_DIAGRAM_HIDDEN",
+    "END"
+  ],
+  "min_followed_fraction": 0.8
+}

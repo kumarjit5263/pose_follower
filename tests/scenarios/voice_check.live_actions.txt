@@ -1,0 +1,43 @@
+pose_follower - action log
+============================================================
+source      camera 0
+input       live camera
+frame size  1280x720
+voice       microphone
+created     2026-11-18 21:18:37
+rules       stop = open palm + fist; resume = open palm + scissors; toggle pose diagram = fist + scissors; each held 3 s; hands down for 0.5 s re-arms a gesture; thumbs up (one hand, 3 s) = mute / unmute the microphone
+voice rules "stop following" = stop; "start following" = resume (on whoever is in view); "show skeleton" / "hide skeleton" = show / hide pose diagram
+
+TIME       ACTION              DETAILS
+------------------------------------------------------------
+00:00.000  START               Session started - following the first person who comes into view
+00:00.000  PERSON_FOUND        Person in view - following them
+00:05.773  VOICE_COMMAND       Heard "stop following"
+00:05.773  FOLLOWING_STOPPED   FOLLOWING STOPPED - voice command "stop following"
+00:09.647  VOICE_COMMAND       Heard "stop following" - already stopped, nothing changed
+00:13.520  VOICE_COMMAND       Heard "start following"
+00:13.520  FOLLOWING_RESUMED   FOLLOWING RESUMED - voice command "start following"; following whoever is in view
+00:13.520  PERSON_FOUND        Person in view - following them
+00:18.270  VOICE_COMMAND       Heard "hide skeleton"
+00:18.270  POSE_DIAGRAM_HIDDEN POSE DIAGRAM HIDDEN - voice command "hide skeleton" (tracking keeps running)
+00:22.300  VOICE_COMMAND       Heard "show skeleton"
+00:22.300  POSE_DIAGRAM_SHOWN  POSE DIAGRAM SHOWN - voice command "show skeleton" (tracking keeps running)
+00:30.289  GESTURE_STARTED     Thumbs up detected - holding to mute the microphone (needs 3 s)
+00:33.009  MICROPHONE_MUTED    MICROPHONE MUTED - thumbs up held for 3 s; nothing is heard or recorded until it is unmuted
+00:34.111  HANDS_LOWERED       Hands lowered - the thumbs up gesture is accepted again
+00:43.202  GESTURE_STARTED     Thumbs up detected - holding to unmute the microphone (needs 3 s)
+00:45.889  MICROPHONE_UNMUTED  MICROPHONE UNMUTED - thumbs up held for 3 s; listening again
+00:47.093  HANDS_LOWERED       Hands lowered - the thumbs up gesture is accepted again
+00:54.980  VOICE_COMMAND       Heard "hide skeleton"
+00:54.980  POSE_DIAGRAM_HIDDEN POSE DIAGRAM HIDDEN - voice command "hide skeleton" (tracking keeps running)
+00:58.628  END                 Session ended - 1 stop(s), 1 resume(s), 3 drawing toggle(s)
+
+Summary
+------------------------------------------------------------
+duration            58.63 s (573 frames)
+person followed     87% of frames
+stopped             13% of frames
+stops / resumes     1 / 1
+drawing toggles     3
+microphone          muted 1x, unmuted 1x
+voice commands      6 heard, 5 acted on

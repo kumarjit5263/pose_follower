@@ -1,9 +1,17 @@
 {
-  "description": "Live webcam session (~56 s) of hand shapes that must NOT trigger anything: two fists, two scissors, two open palms, an open palm with another shape, and other shapes (read as NONE), plus one fist + scissors held for only ~1.4 s (too short). The person stays followed throughout and nothing toggles.",
+  "description": "Live webcam session (~56 s) of hand shapes that must not change anything: two fists, two scissors, two open palms, a palm with another shape, other shapes, a fist + scissors held only ~1.4 s, and four thumbs-ups held 1.8-2.5 s (at ~14, 25, 37 and 50 s) - each starts the mute hold, none lasts the 3 s it needs. (Recorded before the thumbs up muted the microphone, so there is no live log to compare with.)",
   "toggles": [],
   "actions": [
     "START",
     "PERSON_FOUND",
+    "GESTURE_STARTED",
+    "GESTURE_TOO_SHORT",
+    "GESTURE_STARTED",
+    "GESTURE_TOO_SHORT",
+    "GESTURE_STARTED",
+    "GESTURE_TOO_SHORT",
+    "GESTURE_STARTED",
+    "GESTURE_TOO_SHORT",
     "GESTURE_STARTED",
     "GESTURE_TOO_SHORT",
     "END"

@@ -2,6 +2,7 @@
 
 - ``<name>.mp4``               raw footage (live recordings only)
 - ``<name>.landmarks.jsonl``   MediaPipe output per frame (camera / video input)
+- ``<name>.audio.jsonl``       voice metadata - loudness, commands; no audio (live, with voice)
 - ``<name>.actions.txt``       timeline of the major actions + summary
 - ``<name>_annotated.mp4``     what the window showed (optional, ``--annotate``)
 """
@@ -11,7 +12,7 @@ from typing import Dict, List, Optional
 
 import cv2
 
-from follower.logic import ActionLog, LandmarkFileWriter, format_report
+from follower.logic import ActionLog, AudioFileWriter, LandmarkFileWriter, format_report
 
 from .detector import MEDIAPIPE_VERSION, Detection
 
@@ -76,17 +77,22 @@ class VideoOut:
         self.fps = fps
 
 
-def describe_source(source) -> Dict[str, object]:
+def describe_source(source, voice=None) -> Dict[str, object]:
+    """Header of the action log. ``voice``: the voice feed used, if any."""
     kind = {"camera": "live camera", "video": "video file",
             "landmarks": "landmark recording (replayed, no video)"}[source.kind]
     return {"source": source.name, "input": kind,
             "frame size": f"{source.width}x{source.height}",
+            "voice": voice.description if voice is not None else "not used",
             "created": time.strftime("%Y-%m-%d %H:%M:%S")}
 
 
 class SessionOutputs:
+    """``audio``: header values for ``<name>.audio.jsonl`` (e.g. the recognizer and
+    its threshold), or None to write no audio file. Never include a device name."""
+
     def __init__(self, folder, name: str, source, *, raw_video=False, landmarks=False,
-                 annotated=False):
+                 annotated=False, audio: Optional[Dict[str, object]] = None):
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         self.name = name
@@ -100,6 +106,12 @@ class SessionOutputs:
                 width=source.width, height=source.height, fps=source.fps,
                 mirrored=source.mirror, mediapipe=MEDIAPIPE_VERSION,
                 created=time.strftime("%Y-%m-%dT%H:%M:%S"))
+        # the audio file is only created once there is something to put in it, so a
+        # session whose microphone never worked doesn't leave an empty "recording"
+        self.audio = None
+        self._audio_args = None if audio is None else dict(
+            path=self.folder / f"{name}.audio.jsonl", source=f"microphone (with {source.name})",
+            kind="microphone", created=time.strftime("%Y-%m-%dT%H:%M:%S"), **audio)
         self.actions_path = self.folder / f"{name}.actions.txt"
 
     def write_input(self, index: int, t: float, frame, det: Detection):
@@ -108,6 +120,14 @@ class SessionOutputs:
             self.raw.write(frame, t)
         if self.landmarks is not None:
             self.landmarks.write(index, t, det.pose_lm, det.hands)
+
+    def write_audio(self, records):
+        """Voice metadata records (already on the session clock)."""
+        if self._audio_args is None or not records:
+            return
+        if self.audio is None:
+            self.audio = AudioFileWriter(**self._audio_args)
+        self.audio.write_all(records)
 
     def write_annotated(self, frame, t: float):
         if self.annotated is not None:
@@ -121,6 +141,10 @@ class SessionOutputs:
         if self.landmarks is not None:
             self.landmarks.close()
             files.append(self.landmarks.path)
+        if self.audio is not None:
+            self.audio.update_header(records=self.audio.records)
+            self.audio.close()
+            files.append(self.audio.path)
         self.actions_path.write_text(format_report(log, source_info), encoding="utf-8")
         files.append(self.actions_path)
         return files

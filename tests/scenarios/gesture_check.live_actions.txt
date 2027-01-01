@@ -1,0 +1,44 @@
+pose_follower - action log
+============================================================
+source      camera 0
+input       live camera
+frame size  1280x720
+voice       microphone
+created     2026-11-18 21:19:51
+rules       stop = open palm + fist; resume = open palm + scissors; toggle pose diagram = fist + scissors; each held 3 s; hands down for 0.5 s re-arms a gesture; thumbs up (one hand, 3 s) = mute / unmute the microphone
+voice rules "stop following" = stop; "start following" = resume (on whoever is in view); "show skeleton" / "hide skeleton" = show / hide pose diagram
+
+TIME       ACTION              DETAILS
+------------------------------------------------------------
+00:00.000  START               Session started - following the first person who comes into view
+00:00.000  PERSON_FOUND        Person in view - following them
+00:03.362  GESTURE_STARTED     Fist + scissors detected - holding to hide the pose diagram (needs 3 s)
+00:06.047  POSE_DIAGRAM_HIDDEN POSE DIAGRAM HIDDEN - fist + scissors held for 3 s (tracking keeps running)
+00:07.115  HANDS_LOWERED       Hands lowered - the fist + scissors gesture is accepted again
+00:09.489  GESTURE_STARTED     Fist + scissors detected - holding to show the pose diagram (needs 3 s)
+00:12.106  POSE_DIAGRAM_SHOWN  POSE DIAGRAM SHOWN - fist + scissors held for 3 s (tracking keeps running)
+00:13.554  HANDS_LOWERED       Hands lowered - the fist + scissors gesture is accepted again
+00:15.551  GESTURE_STARTED     Open palm + fist detected - holding to stop following (needs 3 s)
+00:18.236  FOLLOWING_STOPPED   FOLLOWING STOPPED - open palm + fist held for 3 s
+00:26.673  GESTURE_STARTED     Open palm + scissors detected - holding to resume following (needs 3 s)
+00:29.359  FOLLOWING_RESUMED   FOLLOWING RESUMED - open palm + scissors held for 3 s; locking onto the person who made the gesture
+00:29.636  PERSON_FOUND        Person in view - following them
+00:35.109  GESTURE_STARTED     Fist + scissors detected - holding to hide the pose diagram (needs 3 s)
+00:36.485  GESTURE_TOO_SHORT   Fist + scissors released after 1.8 s - too short, nothing changed
+00:39.000  GESTURE_STARTED     Thumbs up detected - holding to mute the microphone (needs 3 s)
+00:41.618  MICROPHONE_MUTED    MICROPHONE MUTED - thumbs up held for 3 s; nothing is heard or recorded until it is unmuted
+00:42.687  HANDS_LOWERED       Hands lowered - the thumbs up gesture is accepted again
+00:44.683  GESTURE_STARTED     Thumbs up detected - holding to unmute the microphone (needs 3 s)
+00:47.264  MICROPHONE_UNMUTED  MICROPHONE UNMUTED - thumbs up held for 3 s; listening again
+00:48.401  HANDS_LOWERED       Hands lowered - the thumbs up gesture is accepted again
+00:50.365  END                 Session ended - 1 stop(s), 1 resume(s), 2 drawing toggle(s)
+
+Summary
+------------------------------------------------------------
+duration            50.37 s (465 frames)
+person followed     78% of frames
+stopped             21% of frames
+stops / resumes     1 / 1
+drawing toggles     2
+microphone          muted 1x, unmuted 1x
+voice commands      0 heard, 0 acted on

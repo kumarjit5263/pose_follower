@@ -30,7 +30,7 @@ def test_classify_hand_on_non_square_frames(gesture, angle, aspect):
 
 def test_fist_needs_the_thumb_tucked_in():
     assert classify_hand(make_hand(F, thumb="in")) is F
-    assert classify_hand(make_hand(F, thumb="out")) is N       # e.g. thumbs-up
+    assert classify_hand(make_hand(F, thumb="out")) is N       # thumb out sideways
 
 
 def test_palm_needs_the_thumb_out():
@@ -246,3 +246,46 @@ def test_frame_rate_does_not_change_timing():
             if toggle.update([S, P], i / fps):
                 fired.append(i / fps)
         assert fired == [pytest.approx(3.0)]
+
+
+# ---- thumbs up (one hand: mutes / unmutes the microphone) -----------------------------
+T = Gesture.THUMBS_UP
+
+
+@pytest.mark.parametrize("lean", [0, 25, -25, 50, -50])
+@pytest.mark.parametrize("aspect", [1.0, 16 / 9])
+@pytest.mark.parametrize("size", [0.06, 0.2])
+def test_thumbs_up(lean, aspect, size):
+    assert classify_hand(make_hand(T, angle_deg=lean, aspect=aspect, size=size),
+                         aspect) is T
+
+
+@pytest.mark.parametrize("lean", [70, -70, 90, 135, 180])
+def test_a_thumb_pointing_sideways_or_down_is_not_a_thumbs_up(lean):
+    assert classify_hand(make_hand(T, angle_deg=lean)) is N
+
+
+def test_a_thumbs_up_needs_all_four_fingers_curled_and_the_thumb_well_out():
+    from tests.landmarks import LM
+    hand = make_hand(T)
+    for tip in (8, 12, 16, 20):                     # one finger sticking out
+        bad = list(hand)
+        mcp = hand[tip - 3]
+        bad[tip - 2], bad[tip - 1], bad[tip] = (LM(mcp.x, mcp.y - k * 0.02) for k in (1, 2, 3))
+        assert classify_hand(bad) is not T
+    # a loose fist: thumb only half out (real fists measured 0.4-0.55 hand sizes)
+    wrist = hand[0]
+    loose = [LM(wrist.x + (p.x - wrist.x) * 0.5, wrist.y + (p.y - wrist.y) * 0.5)
+             if i in (3, 4) else p for i, p in enumerate(hand)]
+    assert classify_hand(loose) is not T
+    # a bent thumb (tip folded back)
+    folded = list(hand)
+    folded[4] = LM(hand[3].x + (hand[2].x - hand[3].x) * 0.8, hand[3].y + 0.03)
+    assert classify_hand(folded) is not T
+
+
+def test_thumb_geometry():
+    from follower.logic.gestures import thumb_bend, thumb_up_angle
+    up = make_hand(T)
+    assert thumb_up_angle(up) == pytest.approx(0, abs=1) and thumb_bend(up) < 10
+    assert thumb_up_angle(make_hand(T, angle_deg=180)) == pytest.approx(180, abs=1)

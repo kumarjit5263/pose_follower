@@ -6,7 +6,9 @@
   gesture timing behaves the same however fast or slow processing runs.
 
 ``LandmarkReplay.frames()`` yields ``(blank_canvas, timestamp, FrameRecord)``
-from a ``.landmarks.jsonl`` recording - no video or MediaPipe needed.
+from a ``.landmarks.jsonl`` recording - no video or MediaPipe needed. If an
+``.audio.jsonl`` with the same name sits next to it, its voice commands are
+replayed too (``LandmarkReplay.audio``).
 """
 import math
 import time
@@ -16,7 +18,7 @@ from typing import Iterator, Tuple
 import cv2
 import numpy as np
 
-from follower.logic import FrameRecord, LandmarkFile
+from follower.logic import AudioFile, FrameRecord, LandmarkFile, audio_path_for
 
 DEFAULT_FPS = 30.0
 CANVAS_COLOR = (40, 40, 40)
@@ -30,6 +32,10 @@ class FrameSource:
         self.mirror = mirror
         self.kind = "camera" if live else "video"
         self._pending = None  # frame read while probing the camera
+        # live only: time.monotonic() of the first frame (= session time 0) and of the
+        # latest frame - so other live inputs (the microphone) can use the same clock
+        self.t0 = None
+        self.frame_clock = None
         fps = cap.get(cv2.CAP_PROP_FPS)
         self.fps = fps if fps and math.isfinite(fps) and 0 < fps <= 1000 else DEFAULT_FPS
         self.width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
@@ -50,6 +56,7 @@ class FrameSource:
             if self.live:
                 now = time.monotonic()
                 t0 = now if t0 is None else t0
+                self.t0, self.frame_clock = t0, now
                 t = now - t0
             else:
                 t = index / self.fps
@@ -78,6 +85,8 @@ class LandmarkReplay:
         self.name = Path(path).name
         self.fps = self.file.fps
         self.width, self.height = self.file.width, self.file.height
+        audio = audio_path_for(path)
+        self.audio = AudioFile(audio) if audio.is_file() else None   # recorded voice, if any
 
     def frames(self) -> Iterator[Tuple[np.ndarray, float, FrameRecord]]:
         for rec in self.file.frames():

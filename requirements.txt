@@ -9,3 +9,21 @@ mediapipe>=0.10,<0.10.30
 # break each other on upgrade/uninstall, so we use the same one mediapipe uses.
 opencv-contrib-python
 numpy
+# Voice commands. Optional at runtime: without these - or without a microphone
+# or the PortAudio library - the app runs on gestures alone.
+# pocketsphinx: offline speech recognition, English model included (no download).
+# 5.1+ is published as source only (needs a C compiler + CMake); 5.0.4 has
+# wheels for Python 3.12 on Linux x86_64, macOS and Windows x64 - elsewhere it
+# is skipped (voice commands are then off).
+pocketsphinx>=5.0.4,<5.1; sys_platform == "darwin" or platform_machine == "x86_64" or platform_machine == "AMD64"
+# sounddevice: microphone capture through PortAudio (bundled on macOS / Windows;
+# on Linux: sudo apt install libportaudio2). mediapipe depends on it anyway.
+sounddevice
+# soundfile: saves the microphone audio as MP3 / FLAC for debugging (--save-audio)
+# and reads it back (python -m follower.audio.analyze). Optional: without it the
+# audio is saved as WAV instead.
+soundfile
+# espeakng-loader: espeak-ng speech synthesis (library + voices bundled in the
+# wheel) for the spoken announcements ("Tracking stopped", ...); macOS uses its
+# built-in `say` first. The tests also use it to speak to the recognizer.
+espeakng-loader; sys_platform == "darwin" or platform_machine == "x86_64" or platform_machine == "AMD64" or platform_machine == "aarch64" or platform_machine == "ARM64"

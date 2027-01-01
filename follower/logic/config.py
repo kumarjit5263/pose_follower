@@ -1,6 +1,6 @@
 """Tunable parameters for the follow / gesture logic (no cv2 / mediapipe)."""
 from dataclasses import dataclass
-from typing import Tuple
+from typing import Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -11,6 +11,8 @@ class Settings:
     #                               locking onto whoever made the gesture
     draw_toggle_gesture: Tuple[str, str] = ("FIST", "SCISSORS")  # while following: show/
     #                               hide the pose diagram on the body (tracking keeps running)
+    # one hand: mute / unmute the microphone (any time). None = not listened for
+    mute_gesture: Optional[Tuple[str, ...]] = ("THUMBS_UP",)
 
     hold_seconds: float = 3.0     # s a gesture pair must be held to take effect
     hold_confirm: float = 0.4     # s the pair must be seen before the hold is shown/logged

@@ -124,6 +124,41 @@ then
   the system OpenCV runtime libs, e.g.:  sudo apt install libgl1 libglib2.0-0"
 fi
 
+# Voice commands are optional: report what's missing, but never fail the setup.
+log "Checking voice commands (optional)"
+"$VPY" - <<'EOF' || warn "Voice check failed to run - voice commands may be off."
+import importlib.util
+from follower.audio.listener import VoiceUnavailable, import_sounddevice
+problems = []
+if importlib.util.find_spec("pocketsphinx") is None:
+    problems.append("pocketsphinx is not installed (no wheel for this platform)")
+try:
+    import_sounddevice()
+except VoiceUnavailable as e:
+    problems.append(str(e))
+if problems:
+    print("  voice commands will be OFF (gestures still work):")
+    for p in problems:
+        print(f"    - {p}")
+else:
+    print("  ok - see the microphones with: python follow_pose.py --list-mics")
+try:
+    import soundfile
+    mp3 = "MP3" in soundfile.available_formats()
+except (ImportError, OSError):
+    mp3 = False
+if not mp3:
+    print("  note: --save-audio will save WAV instead of MP3 (soundfile / MP3 support missing)")
+import shutil, sys
+from follower.audio import tts
+if sys.platform == "darwin" and shutil.which("say"):
+    print("  announcements: macOS speech ('say')")
+elif tts.available() and not problems:
+    print("  announcements: espeak-ng")
+else:
+    print("  note: spoken announcements will be OFF (no espeak-ng or no audio output)")
+EOF
+
 log "Done. Activate with:   source .venv/bin/activate"
 echo "    run the app:        python follow_pose.py        (live camera, else the recordings in tests/scenarios)"
 [[ "$req_file" == "requirements-dev.txt" ]] && echo "    run the tests:      python -m pytest"

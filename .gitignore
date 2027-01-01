@@ -20,9 +20,12 @@ htmlcov/
 .idea/
 .vscode/
 
-# local recordings / outputs (may contain faces = personal data)
+# local recordings / outputs (may contain faces / voices = personal data)
 *.mp4
 *.mov
 *.avi
+*.mp3
+*.wav
+*.flac
 recordings/
 outputs/
